@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تطبيق أستاذ الرياضيات المتكامل</title>
+  
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    :root { --primary: #1e3a8a; --accent: #2563eb; --bg: #f8fafc; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); margin: 0; padding: 12px; color: #1e293b; }
+    h1, h2 { text-align: center; color: var(--primary); font-size: 1.3rem; margin-bottom: 10px; }
+    
+    .nav { display: flex; gap: 8px; margin-bottom: 15px; }
+    .nav button { flex: 1; padding: 10px; background: #e2e8f0; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+    .nav button.active { background: var(--primary); color: white; }
+    
+    .tab-content { display: none; background: white; padding: 12px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .tab-content.active { display: block; }
+    
+    .table-container { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; min-width: 500px; text-align: center; font-size: 0.85rem; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px; }
+    th { background: #f1f5f9; color: var(--primary); }
+    input[type="number"], input[type="text"] { width: 90%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 4px; text-align: center; }
+    .avg { font-weight: bold; }
+    .pass { color: green; }
+    .fail { color: red; }
+    
+    .math-btn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 10px 0; }
+    .math-btn { padding: 8px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: bold; cursor: pointer; }
+    textarea { width: 100%; height: 120px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-family: monospace; }
+    #preview { border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; margin-top: 10px; min-height: 80px; background: #fafafa; }
+    
+    .action-btn { width: 100%; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 8px; font-weight: bold; margin-top: 10px; cursor: pointer; }
+    .btn-green { background: #16a34a; }
+  </style>
+</head>
+<body>
+
+  <h1>📐 تطبيق أستاذ الرياضيات</h1>
+
+  <div class="nav">
+    <button class="active" onclick="switchTab('gradesTab', this)">دفتر النقاط</button>
+    <button onclick="switchTab('editorTab', this)">الفروض والمذكرات</button>
+  </div>
+
+  <div id="gradesTab" class="tab-content active">
+    <h2>دفتر نقاط التلاميذ</h2>
+    <div class="table-container">
+      <table id="gradesTable">
+        <thead>
+          <tr>
+            <th>اسم التلميذ</th>
+            <th>التقويم (x1)</th>
+            <th>الفرض (x1)</th>
+            <th>الاختبار (x2)</th>
+            <th>المعدل</th>
+          </tr>
+        </thead>
+        <tbody>
+        </tbody>
+      </table>
+    </div>
+    
+    <button class="action-btn" onclick="addRow()">+ إضافة تلميذ جديد</button>
+    <button class="action-btn btn-green" onclick="exportToExcel()">📥 تصدير النقاط إلى ملف Excel</button>
+  </div>
+
+  <div id="editorTab" class="tab-content">
+    <h2>محرر الاختبارات والمذكرات</h2>
+    
+    <label>إدراج رموز رياضية سريعة:</label>
+    <div class="math-btn-grid">
+      <button class="math-btn" onclick="insertSymbol('\\frac{a}{b}')">كسر ½</button>
+      <button class="math-btn" onclick="insertSymbol('\\sqrt{x}')">جذر √</button>
+      <button class="math-btn" onclick="insertSymbol('x^{2}')">أس x²</button>
+      <button class="math-btn" onclick="insertSymbol('\\int_{a}^{b}')">تكامل ∫</button>
+      <button class="math-btn" onclick="insertSymbol('\\lim_{x \\to \\infty}')">نهاية lim</button>
+      <button class="math-btn" onclick="insertSymbol('\\vec{AB}')">شعاع ⃗</button>
+      <button class="math-btn" onclick="insertSymbol('\\le')">≤</button>
+      <button class="math-btn" onclick="insertSymbol('\\ge')">≥</button>
+    </div>
+
+    <textarea id="editorText" oninput="updatePreview()" placeholder="اكتب نص التمرين أو المذكرة هنا... استخدم الرموز أعلاه"></textarea>
+
+    <h3>المعاينة والطباعة:</h3>
+    <div id="documentPrintArea">
+      <div id="preview"></div>
+    </div>
+
+    <button class="action-btn btn-green" onclick="exportToPDF()">📄 تحميل الموضوع كـ PDF للطباعة</button>
+  </div>
+
+  <script>
+    function switchTab(tabId, btn) {
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    const tbody = document.querySelector('#gradesTable tbody');
+
+    function addRow(name = '', p = '', f = '', e = '') {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input type="text" value="${name}" placeholder="اسم التلميذ"></td>
+        <td><input type="number" step="0.25" value="${p}" oninput="calcAvg(this)"></td>
+        <td><input type="number" step="0.25" value="${f}" oninput="calcAvg(this)"></td>
+        <td><input type="number" step="0.25" value="${e}" oninput="calcAvg(this)"></td>
+        <td class="avg">-</td>
+      `;
+      tbody.appendChild(tr);
+      if(p || f || e) calcAvg(tr.querySelector('input[type="number"]'));
+    }
+
+    for(let i=1; i<=5; i++) addRow(`تلميذ ${i}`);
+
+    function calcAvg(input) {
+      const tr = input.closest('tr');
+      const inputs = tr.querySelectorAll('input[type="number"]');
+      const p = parseFloat(inputs[0].value) || 0;
+      const f = parseFloat(inputs[1].value) || 0;
+      const e = parseFloat(inputs[2].value) || 0;
+
+      const avg = ((p * 1) + (f * 1) + (e * 2)) / 4;
+      const avgTd = tr.querySelector('.avg');
+      
+      avgTd.textContent = avg.toFixed(2);
+      avgTd.className = `avg ${avg >= 10 ? 'pass' : 'fail'}`;
+    }
+
+    function exportToExcel() {
+      const data = [["اسم التلميذ", "التقويم", "الفرض", "الاختبار", "المعدل"]];
+      document.querySelectorAll('#gradesTable tbody tr').forEach(tr => {
+        const name = tr.querySelector('input[type="text"]').value;
+        const nums = Array.from(tr.querySelectorAll('input[type="number"]')).map(i => parseFloat(i.value) || 0);
+        const avg = parseFloat(tr.querySelector('.avg').textContent) || 0;
+        if(name) data.push([name, ...nums, avg]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "النقاط");
+      XLSX.writeFile(wb, "نقاط_التلاميذ.xlsx");
+    }
+
+    const editor = document.getElementById('editorText');
+    const preview = document.getElementById('preview');
+
+    function insertSymbol(symbol) {
+      const start = editor.selectionStart;
+      const end = editor.selectionEnd;
+      const text = editor.value;
+      editor.value = text.substring(0, start) + symbol + text.substring(end);
+      editor.focus();
+      updatePreview();
+    }
+
+    function updatePreview() {
+      const rawText = editor.value;
+      preview.innerHTML = rawText.replace(/\$(.*?)\$/g, (match, formula) => {
+        try {
+          return katex.renderToString(formula, { throwOnError: false });
+        } catch (e) { return match; }
+      });
+    }
+
+    function exportToPDF() {
+      const element = document.getElementById('documentPrintArea');
+      html2pdf().from(element).save('موضوع_الرياضيات.pdf');
+    }
+  </script>
+</body>
+</html>
